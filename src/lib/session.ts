@@ -8,14 +8,31 @@ import { getPengaturan } from "@/lib/konfigurasi";
 
 export const SESSION_COOKIE = "sidik_session";
 
-export type Role = "mahasiswa" | "dosen" | "keuangan" | "admin";
+export const ROLES = ["mahasiswa", "dosen", "kaprodi", "baak", "keuangan", "pimpinan", "superadmin"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const LABEL_ROLE: Record<Role, string> = {
+  mahasiswa: "Mahasiswa",
+  dosen: "Dosen",
+  kaprodi: "Kaprodi",
+  baak: "BAAK",
+  keuangan: "Admin Keuangan",
+  pimpinan: "Pimpinan",
+  superadmin: "Superadmin",
+};
 
 export type SessionUser = {
   userId: number;
   username: string;
   email: string;
+  /** Role aktif (dipilih lewat pengalih role; default role utama). */
   role: Role;
+  /** Semua role yang dimiliki pengguna. */
+  roles: Role[];
   nama: string;
+  sessionId: number;
+  mahasiswaId: number | null;
+  dosenId: number | null;
 };
 
 function positiveNumber(value: string | undefined, key: string) {
@@ -77,9 +94,10 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  return queryOne<SessionUser>(
-    `SELECT u.id AS userId, u.username, u.email, u.role,
-            COALESCE(m.nama, d.nama, u.nama, u.username) AS nama
+  const row = await queryOne<Omit<SessionUser, "roles"> & { utama: Role; tambahan: string | null }>(
+    `SELECT u.id AS userId, u.username, u.email, u.role AS utama, s.peran_aktif AS role, s.id AS sessionId,
+            COALESCE(m.nama, d.nama, u.nama, u.username) AS nama, m.id AS mahasiswaId, d.id AS dosenId,
+            (SELECT GROUP_CONCAT(ur.role) FROM user_role ur WHERE ur.user_id = u.id) AS tambahan
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN mahasiswa m ON m.user_id = u.id
@@ -87,6 +105,19 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
       WHERE s.token_hash = ? AND s.expires_at > NOW() AND u.status = 'aktif'`,
     [hashToken(token)],
   );
+  if (!row) return null;
+  const roles = ROLES.filter((r) => r === row.utama || (row.tambahan ?? "").split(",").includes(r));
+  return {
+    userId: row.userId,
+    username: row.username,
+    email: row.email,
+    nama: row.nama,
+    sessionId: row.sessionId,
+    mahasiswaId: row.mahasiswaId,
+    dosenId: row.dosenId,
+    role: row.role && roles.includes(row.role) ? row.role : row.utama,
+    roles,
+  };
 });
 
 /** Wajib login; mengarahkan ke /login bila belum. */
@@ -100,5 +131,10 @@ export async function requireUser(role?: Role) {
 export function homeFor(role: Role) {
   if (role === "mahasiswa") return "/dashboard";
   if (role === "keuangan") return "/admin-keuangan";
-  return "/portal-staf";
+  return "/staf";
+}
+
+/** Mengakhiri seluruh session pengguna (setelah ganti/reset password atau akun dinonaktifkan). */
+export async function hapusSemuaSession(userId: number, kecualiSessionId?: number) {
+  await db.execute("DELETE FROM sessions WHERE user_id = ? AND id <> ?", [userId, kecualiSessionId ?? 0]);
 }

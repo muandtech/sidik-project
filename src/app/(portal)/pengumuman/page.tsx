@@ -13,7 +13,7 @@ export default async function PengumumanPage({ searchParams }: PageProps<"/pengu
   const { kategori: raw } = await searchParams;
   const daftarKategori = await getKategoriPengumuman();
   const kategori = daftarKategori.find((item) => item.kode === raw)?.kode;
-  const pengumuman = await getPengumumanList(user.role, { kategori });
+  const pengumuman = await getPengumumanList(user, { kategori });
   const tabs = [{ kode: undefined, nama: "Semua" }, ...daftarKategori];
   const now = new Date();
 

@@ -2,12 +2,14 @@
 
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { catatAudit as audit } from "@/lib/audit";
 import { db, queryOne } from "@/lib/db";
 import { CAPTCHA_COOKIE, verifyCaptcha } from "@/lib/captcha";
 import { getPengaturan } from "@/lib/konfigurasi";
+import { logoutSso } from "@/lib/oidc";
 import { createSession, deleteSession, getSessionUser, homeFor, type Role } from "@/lib/session";
 
 export type LoginState = {
@@ -51,13 +53,51 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     };
   }
 
-  const user = await queryOne<{ id: number; password_hash: string; role: Role; status: string }>(
-    "SELECT id, password_hash, role, status FROM users WHERE username = ? OR email = ? LIMIT 1",
+  const user = await queryOne<{
+    id: number;
+    password_hash: string;
+    role: Role;
+    status: string;
+    gagal_login: number;
+    terkunci_menit: number | null;
+  }>(
+    `SELECT id, password_hash, role, status, gagal_login,
+            IF(terkunci_sampai > NOW(), CEIL(TIMESTAMPDIFF(SECOND, NOW(), terkunci_sampai) / 60), NULL) AS terkunci_menit
+       FROM users WHERE username = ? OR email = ? LIMIT 1`,
     [identifier, identifier.toLowerCase()],
   );
   const passwordValid = await bcrypt.compare(password, user?.password_hash ?? (await getDummyHash()));
 
+  // FR-POR-13: akun dikunci sementara setelah beberapa kali gagal; selama terkunci password tidak diperiksa.
+  if (user?.terkunci_menit) {
+    await audit(user.id, "login_gagal", "akun terkunci sementara");
+    return {
+      message: `Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam ${user.terkunci_menit} menit.`,
+      identifier,
+      attempt: Date.now(),
+    };
+  }
+
   if (!user || !passwordValid) {
+    if (user) {
+      const pengaturan = await getPengaturan();
+      const maks = Number(pengaturan.login_maks_gagal) || 5;
+      const menit = Number(pengaturan.login_kunci_menit) || 15;
+      const gagal = user.gagal_login + 1;
+      if (gagal >= maks) {
+        await db.execute(
+          "UPDATE users SET gagal_login = 0, terkunci_sampai = NOW() + INTERVAL ? MINUTE WHERE id = ?",
+          [menit, user.id],
+        );
+        await audit(user.id, "akun_terkunci", `${gagal} kali gagal login`);
+        return {
+          message: `Password salah ${gagal} kali. Akun dikunci sementara selama ${menit} menit.`,
+          identifier,
+          attempt: Date.now(),
+        };
+      }
+      await db.execute("UPDATE users SET gagal_login = ? WHERE id = ?", [gagal, user.id]);
+    }
     await audit(user?.id ?? null, "login_gagal", `identifier: ${identifier.slice(0, 60)}`);
     return { message: "NIM/Username atau password salah.", identifier, attempt: Date.now() };
   }
@@ -72,15 +112,32 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
 
   await createSession(user.id, remember);
-  await db.execute("UPDATE users SET last_login = NOW() WHERE id = ?", [user.id]);
+  await db.execute("UPDATE users SET last_login = NOW(), gagal_login = 0, terkunci_sampai = NULL WHERE id = ?", [user.id]);
   await audit(user.id, "login_sukses");
 
-  redirect(homeFor(user.role));
+  // Kembali ke tujuan internal (mis. /oauth/authorize saat login SSO dari E-Learning).
+  const next = String(formData.get("next") ?? "");
+  redirect(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : homeFor(user.role));
 }
 
 export async function logout() {
   const user = await getSessionUser();
+  // Single logout (FR-SSO-04): token E-Learning dari session ini dicabut dan client diberi tahu.
+  if (user) await logoutSso(user.userId, user.sessionId);
   await deleteSession();
   if (user) await audit(user.userId, "logout");
   redirect("/login");
+}
+
+/** Berpindah role aktif (FR-ADM-02); hanya ke role yang memang dimiliki pengguna. */
+export async function gantiRole(formData: FormData) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const role = String(formData.get("role") ?? "") as Role;
+  if (!user.roles.includes(role)) throw new Error("Role tidak dimiliki.");
+  await db.execute("UPDATE sessions SET peran_aktif = ? WHERE id = ?", [role, user.sessionId]);
+  await audit(user.userId, "ganti_role", `${user.role} → ${role}`);
+  // Layout (header & menu) ikut dirender ulang meskipun tujuan redirect sama dengan halaman saat ini.
+  refresh();
+  redirect(homeFor(role));
 }

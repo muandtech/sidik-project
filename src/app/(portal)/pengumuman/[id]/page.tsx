@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Detail Pengumuman" };
 export default async function PengumumanDetailPage({ params }: PageProps<"/pengumuman/[id]">) {
   const { id } = await params;
   const user = await requireUser("mahasiswa");
-  const pengumuman = Number.isInteger(Number(id)) ? await getPengumuman(Number(id), user.role) : null;
+  const pengumuman = Number.isInteger(Number(id)) ? await getPengumuman(Number(id), user) : null;
   if (!pengumuman) notFound();
 
   return (

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { Card, CardHeader, EmptyState, MenuButtons, PageHeader } from "@/components/ui";
-import { StatusBadge, statusTermin } from "@/components/keuangan/status";
+import { KonfirmasiBadge, StatusBadge, statusTermin } from "@/components/keuangan/status";
 import { getMahasiswa, getTagihanList, getTerminMahasiswa, type Tagihan, type Termin } from "@/lib/data";
 import { formatBulan, formatRupiah, formatTanggal, lewatJatuhTempo, parseDbDate } from "@/lib/format";
+import { query } from "@/lib/db";
+import { getKonfirmasiMahasiswa } from "@/lib/konfirmasi";
 import { getFiturHref, getMenu } from "@/lib/konfigurasi";
 import { requireUser } from "@/lib/session";
 
@@ -23,12 +25,26 @@ function labelSemester(t: Tagihan) {
 export default async function KeuanganPage() {
   const user = await requireUser("mahasiswa");
   const mhs = (await getMahasiswa(user.userId))!;
-  const [tagihan, termin, aksi, bayarHref] = await Promise.all([
+  const [tagihan, termin, aksi, bayarHref, konfirmasi] = await Promise.all([
     getTagihanList(mhs.id),
     getTerminMahasiswa(mhs.id),
     getMenu("aksi_keuangan"),
     getFiturHref("konfirmasi-pembayaran"),
+    getKonfirmasiMahasiswa(mhs.id),
   ]);
+  // SD-S4-03: rincian komponen biaya per tagihan.
+  const komponen = tagihan.length
+    ? await query<{ id: number; tagihan_id: number; nama: string; jumlah: string }>(
+        "SELECT id, tagihan_id, nama, jumlah FROM tagihan_komponen WHERE tagihan_id IN (?) ORDER BY id",
+        [tagihan.map((t) => t.id)],
+      )
+    : [];
+  // Sasaran yang konfirmasinya masih diverifikasi: "termin-<id>" / "tagihan-<id>".
+  const menunggu = new Set(
+    konfirmasi
+      .filter((k) => k.status === "menunggu")
+      .map((k) => (k.termin_id ? `termin-${k.termin_id}` : `tagihan-${k.tagihan_id}`)),
+  );
   const berjalan = tagihan[0];
   const terminDari = (t: Tagihan) => termin.filter((tt) => tt.tagihan_id === t.id);
   const bercicilan = tagihan.filter((t) => t.jumlah_termin > 0);
@@ -45,7 +61,7 @@ export default async function KeuanganPage() {
       {berjalan && <RingkasanTagihan tagihan={berjalan} termin={terminDari(berjalan)} />}
 
       {bercicilan.map((t) => (
-        <CicilanPerBulan key={t.id} tagihan={t} termin={terminDari(t)} bayarHref={bayarHref} />
+        <CicilanPerBulan key={t.id} tagihan={t} termin={terminDari(t)} bayarHref={bayarHref} menunggu={menunggu} />
       ))}
 
       <Card>
@@ -73,7 +89,17 @@ export default async function KeuanganPage() {
                     return (
                       <tr key={t.id}>
                         <td className="px-3 py-3 font-semibold whitespace-nowrap">{labelSemester(t)}</td>
-                        <td className="px-3 py-3 text-gray-600">{t.jenis_pembayaran}</td>
+                        <td className="px-3 py-3 text-gray-600">
+                          {t.jenis_pembayaran}
+                          {komponen.filter((k) => k.tagihan_id === t.id).length > 1 &&
+                            komponen
+                              .filter((k) => k.tagihan_id === t.id)
+                              .map((k) => (
+                                <span key={k.id} className="block text-xs text-muted">
+                                  {k.nama}: {formatRupiah(k.jumlah)}
+                                </span>
+                              ))}
+                        </td>
                         <td className="px-3 py-3 text-gray-600">{t.tahun_akademik}</td>
                         <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">{formatRupiah(t.jumlah)}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-gray-600">{formatTanggal(t.tanggal_bayar)}</td>
@@ -93,8 +119,10 @@ export default async function KeuanganPage() {
                             >
                               Unduh <FileText className="size-3.5" aria-hidden />
                             </Link>
+                          ) : menunggu.has(`tagihan-${t.id}`) ? (
+                            <KonfirmasiBadge status="menunggu" />
                           ) : bayarHref ? (
-                            <Link href={bayarHref} className="font-semibold text-brand hover:underline">
+                            <Link href={`/keuangan/bayar?tagihan=${t.id}`} className="font-semibold text-brand hover:underline">
                               Bayar
                             </Link>
                           ) : (
@@ -118,10 +146,12 @@ function CicilanPerBulan({
   tagihan,
   termin,
   bayarHref,
+  menunggu,
 }: {
   tagihan: Tagihan;
   termin: Termin[];
   bayarHref: string | null;
+  menunggu: Set<string>;
 }) {
   const now = new Date();
   return (
@@ -168,8 +198,10 @@ function CicilanPerBulan({
                       >
                         Unduh <FileText className="size-3.5" aria-hidden />
                       </Link>
+                    ) : menunggu.has(`termin-${tt.id}`) ? (
+                      <KonfirmasiBadge status="menunggu" />
                     ) : bayarHref ? (
-                      <Link href={bayarHref} className="font-semibold text-brand hover:underline">
+                      <Link href={`/keuangan/bayar?termin=${tt.id}`} className="font-semibold text-brand hover:underline">
                         Bayar
                       </Link>
                     ) : (

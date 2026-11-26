@@ -8,8 +8,14 @@
 --   Mahasiswa : 0102523026 — data minim, UKT dicicil 6 bulan (cicilan Oktober menunggak)
 --   Mahasiswa : 0102523027 — UKT dicicil 6 bulan (September & Oktober lunas)
 --   Mahasiswa : 0102523028 — mahasiswa baru, tagihan bayar sekaligus belum lunas
---   Dosen     : 0412345678 — modul dosen = Coming Soon
+--   Dosen     : 0412345678 — Dosen PA & pengampu SI, juga Kaprodi SI (pengalih role)
+--   Dosen     : 0415058801 — pengampu SI
+--   Dosen     : 0401078503 — pengampu PAI, juga Kaprodi PAI
 --   Keuangan  : keuangan (atau keuangan@iais.ac.id) — Admin Keuangan: verifikasi/ACC pembayaran
+--   BAAK      : baak — master data, kelas & jadwal, KRS, publikasi nilai, pengumuman
+--   Pimpinan  : pimpinan — dashboard eksekutif
+--   Superadmin: superadmin — pengguna, hak akses, audit log, konfigurasi
+-- Data SIAKAD (kurikulum, kelas, KRS, nilai) ada di data-demo-akademik.sql.
 -- =====================================================================
 
 SET time_zone = '+07:00';
@@ -21,9 +27,9 @@ INSERT INTO fakultas (id, kode, nama) VALUES
   (1, 'FST', 'Fakultas Sains dan Teknologi'),
   (2, 'FTK', 'Fakultas Tarbiyah dan Keguruan');
 
-INSERT INTO prodi (id, fakultas_id, kode, nama, jenjang, akreditasi) VALUES
-  (1, 1, 'SI', 'Sistem Informasi', 'S1', 'Baik Sekali'),
-  (2, 2, 'PAI', 'Pendidikan Agama Islam', 'S1', 'Unggul');
+INSERT INTO prodi (id, fakultas_id, kode, nama, jenjang, akreditasi, kaprodi_id) VALUES
+  (1, 1, 'SI', 'Sistem Informasi', 'S1', 'Baik Sekali', 1),
+  (2, 2, 'PAI', 'Pendidikan Agama Islam', 'S1', 'Unggul', 4);
 
 INSERT INTO users (id, username, email, password_hash, role, nama) VALUES
   (1, '0102523025', 'hasan.yusuf@iais.ac.id', @pwd, 'mahasiswa', NULL),
@@ -31,30 +37,42 @@ INSERT INTO users (id, username, email, password_hash, role, nama) VALUES
   (3, '0102523026', 'nabila.putri@iais.ac.id', @pwd, 'mahasiswa', NULL),
   (4, 'keuangan', 'keuangan@iais.ac.id', @pwd, 'keuangan', 'Rina Marlina, S.E.'),
   (5, '0102523027', 'rizki.ramadhan@iais.ac.id', @pwd, 'mahasiswa', NULL),
-  (6, '0102523028', 'aisyah.nurhaliza@iais.ac.id', @pwd, 'mahasiswa', NULL);
+  (6, '0102523028', 'aisyah.nurhaliza@iais.ac.id', @pwd, 'mahasiswa', NULL),
+  (7, 'baak', 'baak@iais.ac.id', @pwd, 'baak', 'Dra. Euis Sumiati'),
+  (8, 'pimpinan', 'warek1@iais.ac.id', @pwd, 'pimpinan', 'Dr. H. Mulyana, M.Ag.'),
+  (9, 'superadmin', 'ti@iais.ac.id', @pwd, 'superadmin', 'Tim TI IAI Sukabumi'),
+  (10, '0415058801', 'siti.aminah@iais.ac.id', @pwd, 'dosen', NULL),
+  (11, '0401078503', 'zainal.abidin@iais.ac.id', @pwd, 'dosen', NULL);
 
-INSERT INTO dosen (id, user_id, nidn, nama, prodi_id, jabatan) VALUES
-  (1, 2,    '0412345678', 'Dr. Ahmad Rahman, M.Kom.', 1, 'Lektor Kepala'),
-  (2, NULL, '0415058801', 'Dr. Siti Aminah, M.T.', 1, 'Lektor'),
-  (3, NULL, '0420119002', 'M. Fadli, S.Kom., M.Kom.', 1, 'Asisten Ahli'),
-  (4, NULL, '0401078503', 'Ust. H. Zainal Abidin, Lc., M.Ag.', 2, 'Lektor');
+-- Role tambahan: Dosen yang menjabat Kaprodi dapat berpindah role aktif.
+INSERT INTO user_role (user_id, role) VALUES
+  (2, 'kaprodi'),
+  (11, 'kaprodi');
 
-INSERT INTO mahasiswa (id, user_id, nim, nama, prodi_id, angkatan, semester, dosen_pa_id,
+INSERT INTO dosen (id, user_id, nidn, nama, prodi_id, jabatan, email) VALUES
+  (1, 2,    '0412345678', 'Dr. Ahmad Rahman, M.Kom.', 1, 'Lektor Kepala', 'ahmad.rahman@iais.ac.id'),
+  (2, 10,   '0415058801', 'Dr. Siti Aminah, M.T.', 1, 'Lektor', 'siti.aminah@iais.ac.id'),
+  (3, NULL, '0420119002', 'M. Fadli, S.Kom., M.Kom.', 1, 'Asisten Ahli', NULL),
+  (4, 11,   '0401078503', 'Ust. H. Zainal Abidin, Lc., M.Ag.', 2, 'Lektor', 'zainal.abidin@iais.ac.id'),
+  (5, NULL, '0409128704', 'Dr. Hj. Nurul Hikmah, M.Pd.', 2, 'Lektor', NULL);
+
+INSERT INTO mahasiswa (id, user_id, nim, nama, prodi_id, angkatan, semester, dosen_pa_id, boleh_krs,
   tempat_lahir, tanggal_lahir, jenis_kelamin, agama, kewarganegaraan, golongan_darah,
   no_hp, email_kampus, alamat_ktp, alamat_domisili, total_sks, ipk, nilai_tilawah) VALUES
-  (1, 1, '0102523025', 'Hasan Yusuf Muizz', 1, 2024, 5, 1,
+  (1, 1, '0102523025', 'Hasan Yusuf Muizz', 1, 2024, 5, 1, 1,
    'Sukabumi', '2004-11-14', 'L', 'Islam', 'Warga Negara Indonesia (WNI)', 'O',
    '+62 812-3456-7890', 'hasan.yusuf@iais.ac.id',
    'Jl. R.A. Kosasih No. 45, Cikole, Sukabumi, Jawa Barat',
    'Kost Orange Room 102, Kebayoran Baru, Jakarta Selatan', 128, 3.48, NULL),
   -- Mahasiswa kedua sengaja berdata minim untuk menguji fallback data kosong
-  (2, 3, '0102523026', 'Nabila Putri', 1, 2025, 3, 1,
+  (2, 3, '0102523026', 'Nabila Putri', 1, 2025, 3, 1, 1,
    NULL, NULL, 'P', NULL, NULL, NULL,
    NULL, 'nabila.putri@iais.ac.id', NULL, NULL, 0, NULL, NULL),
-  (3, 5, '0102523027', 'Rizki Ramadhan', 2, 2025, 3, 4,
+  (3, 5, '0102523027', 'Rizki Ramadhan', 2, 2025, 3, 4, 1,
    'Cianjur', '2006-03-02', 'L', 'Islam', 'Warga Negara Indonesia (WNI)', NULL,
    '+62 857-2211-3344', 'rizki.ramadhan@iais.ac.id', NULL, NULL, 40, 3.62, NULL),
-  (4, 6, '0102523028', 'Aisyah Nurhaliza', 1, 2026, 1, 2,
+  -- Mahasiswa baru belum boleh KRS karena tagihan belum lunas (BR-SD-02)
+  (4, 6, '0102523028', 'Aisyah Nurhaliza', 1, 2026, 1, 2, 0,
    'Sukabumi', '2008-01-20', 'P', 'Islam', 'Warga Negara Indonesia (WNI)', NULL,
    '+62 878-5566-7788', 'aisyah.nurhaliza@iais.ac.id', NULL, NULL, 0, NULL, NULL);
 
@@ -67,25 +85,6 @@ INSERT INTO dokumen_mahasiswa (mahasiswa_id, jenis, ukuran_kb, status, urutan) V
   (1, 'Ijazah SMA Terakhir', 3174, 'terverifikasi', 3),
   (1, 'Akta Kelahiran', 1843, 'pending', 4),
   (1, 'Foto KTM Lama', NULL, 'belum_ada', 5);
-
-INSERT INTO jadwal_kuliah (mahasiswa_id, kode_mk, nama_mk, sks, dosen_id, ruang, hari, jam_mulai, jam_selesai) VALUES
-  -- Senin
-  (1, 'SI501', 'Interaksi Manusia dan Komputer', 3, 2, 'Ruang 301', 1, '08:00', '10:30'),
-  (1, 'SI502', 'Studi Al-Qur''an', 2, 4, 'Masjid Kampus', 1, '13:00', '14:40'),
-  -- Selasa
-  (1, 'SI503', 'Pemrograman Web Lanjut', 3, 3, 'Lab Komputer 2', 2, '08:00', '10:30'),
-  (1, 'SI504', 'Manajemen Proyek SI', 3, 1, 'Ruang 402', 2, '13:00', '15:30'),
-  -- Rabu
-  (1, 'SI505', 'Keamanan Sistem Informasi', 3, 2, 'Ruang 305', 3, '10:30', '13:00'),
-  -- Kamis
-  (1, 'SI506', 'Kewirausahaan Digital', 2, 1, 'Ruang 201', 4, '08:00', '09:40'),
-  (1, 'SI507', 'Data Mining', 3, 3, 'Lab Komputer 1', 4, '13:00', '15:30'),
-  -- Jumat
-  (1, 'SI508', 'Metodologi Penelitian', 2, 1, 'Ruang 402', 5, '08:00', '09:40'),
-  (1, 'SI509', 'Pengembangan Sistem', 3, 2, 'Ruang 305', 5, '10:30', '11:30'),
-  (1, 'SI510', 'Praktikum Basis Data', 1, 3, 'Lab 1', 5, '13:00', '15:00'),
-  -- Sabtu
-  (1, 'SI511', 'Bahasa Arab Akademik', 2, 4, 'Ruang 105', 6, '08:00', '09:40');
 
 INSERT INTO pengumuman (judul, ringkasan, isi, kategori_id, target, penulis, tanggal_acara, published_at) VALUES
   ('Pembayaran SPP Semester Ganjil',
@@ -119,7 +118,7 @@ INSERT INTO pengumuman (judul, ringkasan, isi, kategori_id, target, penulis, tan
 
 INSERT INTO notifikasi (user_id, judul, pesan, tipe, tautan, created_at) VALUES
   (1, 'Dokumen Akta Kelahiran Menunggu Verifikasi', 'Berkas sedang diperiksa oleh BAAK', 'dokumen', '/biodata', NOW() - INTERVAL 1 DAY),
-  (1, 'Dokumen KRS Belum Lengkap', 'Upload tanda tangan dosen PA', 'peringatan', NULL, NOW() - INTERVAL 2 DAY),
+  (1, 'KRS Semester Ganjil Disetujui', 'KRS 2026/2027 Ganjil telah disetujui Dosen PA', 'info', '/akademik/krs', NOW() - INTERVAL 2 DAY),
   (1, 'Pendaftaran Sidang TA', 'Pendaftaran dibuka pada 20 Oktober', 'jadwal', NULL, NOW() - INTERVAL 3 DAY);
 
 INSERT INTO aktivitas (user_id, judul, ikon, created_at) VALUES
@@ -165,3 +164,8 @@ INSERT INTO audit_log (user_id, aksi, keterangan, created_at) VALUES
 
 INSERT INTO notifikasi (user_id, judul, pesan, tipe, tautan, created_at) VALUES
   (3, 'Cicilan UKT Oktober 2026 Lewat Jatuh Tempo', 'Segera lakukan pembayaran termin 2', 'peringatan', '/keuangan', NOW() - INTERVAL 1 DAY);
+
+-- Rekening contoh untuk halaman Konfirmasi Pembayaran (data master berisi teks pengganti).
+UPDATE pengaturan
+   SET nilai = 'Bank Syariah Indonesia (BSI) · No. Rek. 7012345678 · a.n. Institut Agama Islam Sukabumi (CONTOH)'
+ WHERE kunci = 'konfirmasi_rekening_tujuan';

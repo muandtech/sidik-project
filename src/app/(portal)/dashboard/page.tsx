@@ -13,14 +13,15 @@ import {
 import { Card, CardHeader, CardLink, EmptyState, MenuButtons, PageHeader } from "@/components/ui";
 import {
   getAktivitas,
-  getJadwalHari,
   getMahasiswa,
   getNotifikasiBelumDibaca,
   getPengumumanList,
   type Aktivitas,
   type Notifikasi,
 } from "@/lib/data";
-import { formatJam, formatWaktuRelatif, hariIniWib, orDash, sapaan } from "@/lib/format";
+import { getJadwalMahasiswa, getTahunAktif } from "@/lib/akademik";
+import { queryOne } from "@/lib/db";
+import { formatJam, formatRupiah, formatTanggal, formatWaktuRelatif, hariIniWib, lewatJatuhTempo, orDash, sapaan } from "@/lib/format";
 import { getFiturHref, getMenu } from "@/lib/konfigurasi";
 import { requireUser } from "@/lib/session";
 
@@ -44,12 +45,13 @@ export default async function DashboardPage() {
   const user = await requireUser("mahasiswa");
   const mahasiswa = (await getMahasiswa(user.userId))!;
   const now = new Date();
+  const ta = await getTahunAktif();
 
   const [jadwal, tindakan, pengumuman, aktivitas, aksiHeader, aksiCepat, jadwalHref, pengumumanHref] =
     await Promise.all([
-      getJadwalHari(mahasiswa.id, hariIniWib(now)),
+      ta ? getJadwalMahasiswa(mahasiswa.id, ta.id, hariIniWib(now)) : Promise.resolve([]),
       getNotifikasiBelumDibaca(user.userId, 3),
-      getPengumumanList(user.role, { limit: 3 }),
+      getPengumumanList(user, { limit: 3 }),
       getAktivitas(user.userId, 3),
       getMenu("aksi_dashboard"),
       getMenu("aksi_cepat"),
@@ -65,6 +67,20 @@ export default async function DashboardPage() {
     year: "numeric",
   });
   const namaPanggilan = mahasiswa.nama.split(" ")[0];
+
+  // FR-POR-14: status tagihan & tenggat terdekat yang belum dibayar.
+  const tagihanBelum = await queryOne<{ label: string; sisa: string; jatuh_tempo: string | null }>(
+    `SELECT CONCAT(t.periode, ' ', t.tahun_akademik) AS label, t.jumlah - t.dibayar AS sisa,
+            COALESCE((SELECT MIN(tt.jatuh_tempo) FROM tagihan_termin tt WHERE tt.tagihan_id = t.id AND tt.status = 'belum_bayar'), t.jatuh_tempo) AS jatuh_tempo
+       FROM tagihan t WHERE t.mahasiswa_id = ? AND t.status_terbit = 'terbit' AND t.status <> 'lunas' ORDER BY t.semester_ke DESC LIMIT 1`,
+    [mahasiswa.id],
+  );
+  const tagihanAktif = tagihanBelum && {
+    label: tagihanBelum.label,
+    sisa: tagihanBelum.sisa,
+    jatuhTempo: tagihanBelum.jatuh_tempo,
+    menunggak: tagihanBelum.jatuh_tempo ? lewatJatuhTempo(tagihanBelum.jatuh_tempo, now) : false,
+  };
 
   const identitas = [
     { label: "NIM", value: mahasiswa.nim, sub: mahasiswa.nama },
@@ -88,6 +104,21 @@ export default async function DashboardPage() {
         description={`${sapaan(now)}, ${namaPanggilan}. Dashboard terintegrasi untuk pengelolaan akademik dan administratif.`}
         actions={aksiHeader.length > 0 && <MenuButtons items={aksiHeader} />}
       />
+
+      {tagihanAktif && (
+        <Link
+          href="/keuangan"
+          className={`mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${
+            tagihanAktif.menunggak ? "border-red-200 bg-red-50 text-danger" : "border-line bg-white"
+          }`}
+        >
+          <span>
+            <span className="font-semibold">Tagihan {tagihanAktif.label}:</span> sisa {formatRupiah(tagihanAktif.sisa)}
+            {tagihanAktif.jatuhTempo && ` · ${tagihanAktif.menunggak ? "lewat jatuh tempo" : "jatuh tempo"} ${formatTanggal(tagihanAktif.jatuhTempo)}`}
+          </span>
+          <span className="font-semibold text-brand">Bayar →</span>
+        </Link>
+      )}
 
       <section aria-label="Ringkasan identitas" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {identitas.map((item) => (
@@ -117,14 +148,14 @@ export default async function DashboardPage() {
               ) : (
                 jadwal.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.jadwal_id}
                     className="flex items-center gap-4 rounded-md border border-line bg-canvas/80 px-3 py-2.5 sm:gap-6"
                   >
                     <span className="w-12 shrink-0 text-sm font-semibold text-gray-600">{formatJam(item.jam_mulai)}</span>
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-semibold text-ink">{item.nama_mk}</p>
                       <p className="truncate text-xs text-muted">
-                        {item.ruang} • {orDash(item.dosen)} • s.d. {formatJam(item.jam_selesai)}
+                        {orDash(item.ruang)} • {orDash(item.dosen)} • s.d. {formatJam(item.jam_selesai)}
                       </p>
                     </div>
                   </div>

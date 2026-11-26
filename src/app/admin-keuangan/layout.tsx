@@ -2,13 +2,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { logout } from "@/app/actions/auth";
+import { AdminKeuanganNav } from "@/components/keuangan/admin-nav";
+import { Toaster } from "@/components/staf/toaster";
+import { queryOne } from "@/lib/db";
+import { getJumlahKonfirmasiMenunggu } from "@/lib/konfirmasi";
 import { getPengaturan } from "@/lib/konfigurasi";
 import { requireUser } from "@/lib/session";
 
 // Portal Admin Keuangan: verifikasi pembayaran dan cicilan UKT (UC-SD-22, FR-KEU-07/08).
 export default async function AdminKeuanganLayout({ children }: LayoutProps<"/admin-keuangan">) {
   const user = await requireUser("keuangan");
-  const pengaturan = await getPengaturan();
+  const [pengaturan, menunggu, keringanan] = await Promise.all([
+    getPengaturan(),
+    getJumlahKonfirmasiMenunggu(),
+    queryOne<{ n: number }>("SELECT COUNT(*) AS n FROM pengajuan_keringanan WHERE status = 'diajukan'"),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -32,6 +40,7 @@ export default async function AdminKeuanganLayout({ children }: LayoutProps<"/ad
             <p className="hidden text-right text-[13px] text-white sm:block">
               <span className="block font-semibold">{user.nama}</span>
               <span className="text-white/80">Admin Keuangan</span>
+              <a href="/staf" className="ml-2 text-white underline">Portal Staf</a>
             </p>
             <form action={logout}>
               <button
@@ -45,7 +54,9 @@ export default async function AdminKeuanganLayout({ children }: LayoutProps<"/ad
           </div>
         </div>
       </header>
+      <AdminKeuanganNav badge={{ konfirmasi: menunggu, keringanan: Number(keringanan?.n ?? 0) }} />
       <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
+      <Toaster />
     </div>
   );
 }

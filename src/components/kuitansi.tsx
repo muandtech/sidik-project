@@ -11,11 +11,14 @@ export function Kuitansi({
   rows,
   jumlah,
   statusLabel,
+  verifikasi,
 }: {
   pengaturan: Pengaturan;
   rows: [string, string][];
   jumlah: string | number;
   statusLabel: string;
+  /** QR & kode verifikasi keaslian kuitansi (FR-KEU-10). */
+  verifikasi?: { kode: string; qr: string };
 }) {
   return (
     <>
@@ -54,6 +57,16 @@ export function Kuitansi({
         </div>
 
         <p className="mt-4 text-center text-xs font-bold tracking-widest text-success uppercase">{statusLabel}</p>
+        {verifikasi && (
+          <div className="mt-5 flex items-center justify-center gap-3">
+            <span className="block size-20 shrink-0 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: verifikasi.qr }} />
+            <p className="text-[11px] text-muted">
+              Kode verifikasi <span className="font-mono font-semibold text-ink">{verifikasi.kode}</span>
+              <br />
+              Pindai QR untuk memeriksa keaslian kuitansi.
+            </p>
+          </div>
+        )}
         {pengaturan.kuitansi_catatan && (
           <p className="mt-6 text-center text-[11px] text-muted">{pengaturan.kuitansi_catatan}</p>
         )}

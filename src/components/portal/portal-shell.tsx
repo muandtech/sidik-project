@@ -287,7 +287,11 @@ function SidebarEntry({
   onNavigate?: () => void;
 }) {
   const hasChildren = item.children.length > 0;
-  const childActive = item.children.some((child) => isActive(pathname, child.href));
+  // Bila beberapa submenu cocok (mis. /keuangan dan /keuangan/konfirmasi), yang paling spesifik yang aktif.
+  const activeChildId = item.children
+    .filter((child) => isActive(pathname, child.href))
+    .sort((a, b) => (b.href?.length ?? 0) - (a.href?.length ?? 0))[0]?.id;
+  const childActive = activeChildId !== undefined;
   const selfActive = !hasChildren && isActive(pathname, item.href);
   // null = ikuti rute aktif; true/false = pilihan manual pengguna.
   const [expanded, setExpanded] = useState<boolean | null>(null);
@@ -332,7 +336,7 @@ function SidebarEntry({
         <ul id={panelId} className="pb-1">
           {item.children.map((child) => {
             if (!child.href) return null;
-            const active = isActive(pathname, child.href);
+            const active = child.id === activeChildId;
             return (
               <li key={child.id}>
                 <Link

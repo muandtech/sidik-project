@@ -4,13 +4,17 @@ import { ArrowLeft } from "lucide-react";
 import {
   AccForm,
   BatalForm,
+  BolehKrsForm,
   GabungCicilanForm,
   PecahCicilanForm,
 } from "@/components/keuangan/aksi-tagihan";
 import { StatusBadge, statusTagihan, statusTermin } from "@/components/keuangan/status";
+import { TabelKonfirmasi } from "@/components/keuangan/tabel-konfirmasi";
 import { ButtonLink, Card, CardHeader, EmptyState } from "@/components/ui";
 import { formatBulan, formatRupiah, formatTanggal, tanggalHariIniWib } from "@/lib/format";
 import { getRiwayatTagihan, getTagihanMahasiswa, getTerminTagihan, kodePeriode } from "@/lib/keuangan";
+import { getKonfirmasiTagihan } from "@/lib/konfirmasi";
+import { queryOne } from "@/lib/db";
 import { getPengaturan } from "@/lib/konfigurasi";
 import { requireUser } from "@/lib/session";
 
@@ -20,6 +24,8 @@ const LABEL_AKSI: Record<string, string> = {
   tagihan_verifikasi: "ACC",
   tagihan_koreksi: "Koreksi",
   tagihan_cicilan: "Cicilan",
+  tagihan_konfirmasi: "Konfirmasi",
+  tagihan_konfirmasi_ditolak: "Ditolak",
 };
 
 export default async function KelolaTagihanPage({ params }: PageProps<"/admin-keuangan/tagihan/[id]">) {
@@ -28,10 +34,12 @@ export default async function KelolaTagihanPage({ params }: PageProps<"/admin-ke
   const tagihan = Number.isInteger(Number(id)) ? await getTagihanMahasiswa(Number(id)) : null;
   if (!tagihan) notFound();
 
-  const [termin, riwayat, pengaturan] = await Promise.all([
+  const [termin, riwayat, pengaturan, konfirmasi, akses] = await Promise.all([
     getTerminTagihan(tagihan.id),
     getRiwayatTagihan(tagihan.no_tagihan),
     getPengaturan(),
+    getKonfirmasiTagihan(tagihan.id),
+    queryOne<{ boleh_krs: number; dispensasi_krs: number }>("SELECT boleh_krs, dispensasi_krs FROM mahasiswa WHERE id = ?", [tagihan.mahasiswa_id]),
   ]);
   const now = new Date();
   const hariIni = tanggalHariIniWib(now);
@@ -82,6 +90,33 @@ export default async function KelolaTagihanPage({ params }: PageProps<"/admin-ke
           ))}
         </dl>
       </section>
+
+      <Card className="mb-5">
+        <CardHeader title="Akses KRS Mahasiswa" />
+        <div className="p-4 pt-2 sm:p-5 sm:pt-2">
+          <p className="mb-3 text-xs text-muted">
+            KRS terbuka otomatis bila tagihan semester berjalan Lunas atau cicilan tahap minimal terpenuhi (BR-SD-02).
+            Dispensasi membuka KRS walau syarat bayar belum terpenuhi.
+          </p>
+          <BolehKrsForm mahasiswaId={tagihan.mahasiswa_id} boleh={Boolean(akses?.boleh_krs)} dispensasi={Boolean(akses?.dispensasi_krs)} />
+        </div>
+      </Card>
+
+      {konfirmasi.length > 0 && (
+        <Card className="mb-5">
+          <CardHeader
+            title="Konfirmasi dari Mahasiswa"
+            action={
+              <span className="text-xs text-muted">
+                {konfirmasi.filter((k) => k.status === "menunggu").length} menunggu verifikasi
+              </span>
+            }
+          />
+          <div className="p-4 pt-2 sm:p-5 sm:pt-2">
+            <TabelKonfirmasi daftar={konfirmasi} tampilkanMahasiswa={false} />
+          </div>
+        </Card>
+      )}
 
       {termin.length > 0 ? (
         <Card className="mb-5">
@@ -192,7 +227,7 @@ export default async function KelolaTagihanPage({ params }: PageProps<"/admin-ke
             <ol className="divide-y divide-line text-sm">
               {riwayat.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5">
-                  <span className="w-16 shrink-0 text-[11px] font-bold tracking-wide text-brand uppercase">
+                  <span className="w-20 shrink-0 text-[11px] font-bold tracking-wide text-brand uppercase">
                     {LABEL_AKSI[r.aksi] ?? r.aksi}
                   </span>
                   <span className="min-w-0 flex-1">{r.uraian}</span>

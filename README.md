@@ -1,88 +1,101 @@
-# SIDIK — Portal Akademik Mahasiswa IAI Sukabumi (Sprint 1)
+# SIDIK & E-Learning — IAI Sukabumi
 
-Implementasi **Sprint 1 — Fondasi Portal Mahasiswa** dari `PRD_SIDIK_ELearning_IAI_Sukabumi.md`,
-dibangun dengan Next.js 16 (App Router) + MySQL/MariaDB (XAMPP).
+Implementasi `PRD_SIDIK_ELearning_IAI_Sukabumi.md` sebagai **dua sistem terpisah** (NFR-15):
 
-## Menjalankan
+| Sistem | Folder | Port dev | Database |
+| --- | --- | --- | --- |
+| **Sistem 1 — SIDIK** (akademik, keuangan, layanan, SSO Identity Provider, Integration API) | `./` | 3000 | `sidik_db` |
+| **Sistem 2 — E-Learning** (kelas daring, materi, tugas, kuis/ujian, presensi, forum, nilai) | `./elearning` | 3001 | `elearning_db` |
+
+Keduanya Next.js 16 (App Router) + MySQL/MariaDB (XAMPP), terhubung lewat SSO OIDC dan Integration API.
+
+## Menjalankan SIDIK
 
 1. Nyalakan **MySQL** dari XAMPP Control Panel.
-2. Salin konfigurasi (sudah tersedia `.env.local` untuk development lokal):
-   ```bash
-   cp .env.example .env.local   # lalu isi AUTH_SECRET
-   ```
-3. Buat tabel + data master aplikasi (**menghapus tabel SIDIK lama jika ada**):
+2. `cp .env.example .env.local` lalu isi `AUTH_SECRET` (string acak panjang). Variabel lain opsional untuk development.
+3. Buat tabel & data:
    ```bash
    npm install
-   npm run db:setup   # database/schema.sql + database/data-master.sql
-   npm run db:demo    # opsional: database/data-demo.sql (data contoh untuk uji coba)
+   npm run db:setup   # schema.sql + data-master.sql (MENGHAPUS tabel SIDIK lama)
+   npm run db:demo    # opsional: data-demo.sql + data-demo-akademik.sql
    ```
-   Lewat phpMyAdmin: buat database `sidik_db`, lalu Import `schema.sql` → `data-master.sql` → (opsional) `data-demo.sql`.
-4. Jalankan aplikasi:
-   ```bash
-   npm run dev      # http://localhost:3000
+   Database lama yang sudah berisi data (tanpa menghapus): `npm run db:migrasi` (konfirmasi pembayaran) lalu
+   `npm run db:migrasi-sprint4` (keuangan Sprint 4, surat, cuti, PDDikti, dsb.).
+4. `npm run dev` → http://localhost:3000
+
+### Akun demo (password `password123`, hanya bila data demo diimpor)
+
+| Peran | Login | Catatan |
+| --- | --- | --- |
+| Mahasiswa | `0102523025` / `hasan.yusuf@iais.ac.id` | Semester 5, KRS disetujui, riwayat nilai 4 semester |
+| Mahasiswa | `0102523026` | Semester 3, belum KRS (uji validasi bentrok/prasyarat), UKT dicicil |
+| Mahasiswa | `0102523027` | PAI semester 3, KRS menunggu persetujuan PA |
+| Mahasiswa | `0102523028` | Mahasiswa baru, KRS terkunci karena tagihan belum lunas |
+| Dosen | `0412345678` | Dosen PA & pengampu SI; role tambahan **Kaprodi SI** (pengalih role di header) |
+| Dosen | `0415058801` | Pengampu SI |
+| Dosen | `0401078503` | Pengampu PAI, PA Rizki; role tambahan **Kaprodi PAI** |
+| BAAK | `baak` | Master data, kelas & jadwal, publikasi nilai, pengumuman, surat, status mahasiswa, PDDikti |
+| Admin Keuangan | `keuangan` | Tagihan, tarif UKT, konfirmasi, keringanan, rekonsiliasi, laporan |
+| Pimpinan | `pimpinan` | Dashboard eksekutif, keringanan |
+| Superadmin | `superadmin` | Pengguna, hak akses, client SSO, audit log, konfigurasi |
+
+CAPTCHA login peka huruf besar/kecil. Periode KRS & input nilai pada data demo sengaja dibuka lebar agar dapat dicoba.
+
+## Menjalankan E-Learning
+
+1. Di SIDIK, login **superadmin** → **Client SSO** → daftarkan client `elearning`:
+   - Redirect URI `http://localhost:3001/auth/callback`
+   - Post-logout URI `http://localhost:3001/`
+   - Back-channel logout `http://localhost:3001/auth/backchannel-logout`
+   - Webhook URL `http://localhost:3001/api/webhook`
+   - centang semua scope API, client confidential → salin **client secret** yang tampil sekali.
+2. Di SIDIK **Konfigurasi Institusi**, isi `elearning_url` = `http://localhost:3001` (menu E-Learning menjadi launcher SSO).
+3. ```bash
+   cd elearning
+   cp .env.example .env.local   # isi ELEARNING_CLIENT_SECRET
+   npm install
+   npm run db:setup             # database elearning_db
+   npm run dev                  # http://localhost:3001
    ```
+4. Login E-Learning selalu lewat SIDIK. Kelas & peserta tersinkron otomatis dari kelas terpublikasi dan KRS disetujui
+   (webhook + job terjadwal). Login sebagai superadmin SIDIK = **Admin E-Learning** (menu Administrasi → *Sinkron Kelas*).
 
-### Akun demo (hanya bila `data-demo.sql` diimport; password: `password123`)
+## Job terjadwal (cron)
 
-| Akun | Login | Keterangan |
+| Sistem | Perintah (tiap 5–15 menit) | Isi |
 | --- | --- | --- |
-| Mahasiswa | `0102523025` atau `hasan.yusuf@iais.ac.id` | Data lengkap, semua tagihan lunas |
-| Mahasiswa | `0102523026` | Data minim (uji tampilan data kosong), UKT dicicil 6 bulan, cicilan Oktober menunggak |
-| Mahasiswa | `0102523027` | UKT dicicil 6 bulan, September & Oktober lunas |
-| Mahasiswa | `0102523028` | Mahasiswa baru, tagihan bayar sekaligus belum lunas (bisa di-ACC atau dipecah jadi cicilan) |
-| Dosen | `0412345678` | Diarahkan ke placeholder *Modul Dosen & Admin* (Sprint 2) |
-| Admin Keuangan | `keuangan` atau `keuangan@iais.ac.id` | Portal Admin Keuangan `/admin-keuangan`: rekap per bulan, ACC/koreksi pembayaran |
+| SIDIK | `curl -H "Authorization: Bearer $CRON_SECRET" https://sidik…/api/cron` | Rekonsiliasi status pembayaran, pengingat tagihan H-7/H-3/H-1, kirim email/WA, webhook ke E-Learning |
+| E-Learning | `curl -H "Authorization: Bearer $CRON_SECRET" https://elearning…/api/cron` | Sinkron kelas & peserta, tutup attempt kuis yang waktunya habis, pengingat tenggat tugas |
+| SIDIK | `0 2 * * * npm run db:backup` | Backup harian terkompresi, retensi 30 hari (`npm run db:restore <berkas> --ya` untuk pulihkan) |
 
-CAPTCHA peka huruf besar/kecil. Untuk produksi, jangan import `data-demo.sql`; isi tabel dengan data asli kampus
-(password disimpan sebagai hash bcrypt).
+## Cakupan per sprint (SIDIK)
 
-## Semua data dari database
-
-Tidak ada data yang ditulis langsung di kode. Selain data mahasiswa, dosen, tagihan, pengumuman, dll.,
-konfigurasi portal juga disimpan di database:
-
-| Tabel | Isi | Contoh perubahan tanpa mengubah kode |
-| --- | --- | --- |
-| `pengaturan` | Nama aplikasi & institusi, logo, teks login, footer, teks Coming Soon, kuitansi, durasi session | Ganti `judul_portal`, `logo`, `sesi_durasi_jam` |
-| `fitur` | Daftar fitur, deskripsi, status `tersedia`/`segera`, rute, rencana sprint | Aktifkan fitur baru: `status='tersedia'`, isi `rute` → semua menu yang menautnya pindah dari Coming Soon ke halaman asli |
-| `menu` | Menu atas, sidebar (beserta submenu), menu pengguna, tombol aksi dashboard/biodata/keuangan, Quick Actions | Ubah label/urutan/ikon, sembunyikan dengan `aktif=0` |
-| `kategori_pengumuman` | Tab filter pengumuman | Tambah kategori baru |
-| `pengaturan` (keuangan) | `cicilan_maks_termin`, `metode_bayar_manual` | Ubah batas termin cicilan atau daftar metode bayar saat ACC |
-
-Yang tetap di kode hanyalah teks antarmuka (judul kolom, label field, pesan validasi), nama ikon yang boleh dipakai
-(`src/components/portal/menu-icon.tsx`), dan pengaturan teknis (nama cookie, panjang CAPTCHA).
-
-## Cakupan Sprint 1
-
-| Backlog | Implementasi |
+| Sprint | Fitur |
 | --- | --- |
-| S1-07/08/10/16 Login, session, logout | `/login`, server action `src/app/actions/auth.ts`, session di tabel `sessions` (token acak, disimpan sebagai hash SHA-256, cookie httpOnly), CAPTCHA bertanda tangan HMAC, "Ingat Saya" (durasi diatur di tabel `pengaturan`), audit login/logout di `audit_log` |
-| S1-01/12 Dashboard & ringkasan identitas | `/dashboard` — NIM, nama, prodi, semester, dosen PA, agenda hari ini, tindakan penting (notifikasi), pengumuman terbaru, aktivitas, shortcut |
-| S1-02/15 Profil | `/biodata` — data pribadi, akademik, kontak, orang tua/wali, dokumen, foto (fallback inisial) |
-| S1-06/11 Pengumuman | `/pengumuman` (filter Akademik / Informasi Kampus / Agenda) dan `/pengumuman/[id]` |
-| S1-09 Navigasi | Sidebar dengan submenu + menu atas + menu pengguna, state aktif, tombol Keluar |
-| S1-13 + S1-CS1..5 Coming Soon | Template reusable `src/components/coming-soon.tsx`, rute `/coming-soon/[slug]`, isi dari tabel `fitur` |
-| S1-14 Responsif | Drawer sidebar di mobile, menu atas dapat digeser, diuji hingga lebar 360 px |
-| Tagihan & Keuangan (sesuai desain UI) | `/keuangan` + cicilan per bulan, kuitansi siap cetak `/keuangan/kuitansi/[id]` dan per termin `/keuangan/kuitansi/termin/[id]` |
-| Simulasi pembayaran manual (PRD 6.4.1) | `/admin-keuangan`: rekap mahasiswa × bulan dengan filter periode/bulan/status; `/admin-keuangan/tagihan/[id]`: ACC lunas, koreksi dengan alasan, pecah/gabung cicilan, riwayat dari `audit_log`. Server action di `src/app/actions/keuangan.ts` |
+| 1 | Login/session/CAPTCHA, dashboard, biodata, pengumuman, navigasi, Coming Soon, responsif, simulasi pembayaran manual (6.4.1) |
+| 2 | RBAC multi-role (`izin_role`, pengalih role, 403 + audit), portal staf & dashboard per role, lupa/ganti password, kunci akun 5× gagal, master fakultas/prodi/kurikulum/MK/prasyarat/ruang/dosen/mahasiswa + impor CSV + Dosen PA massal, tahun & kalender akademik, kelas & jadwal + deteksi bentrok, KRS (BR-SD-01..05) + persetujuan PA, nilai (input → validasi Kaprodi → publikasi BAAK → koreksi), KHS/transkrip/IPS/IPK, pengumuman bertarget & terjadwal, pusat notifikasi, audit log, konfigurasi, SSO Identity Provider OIDC (PKCE, RS256, JWKS, introspeksi, single logout) |
+| 3 | Integration API (`/api/integrasi/v1`, OpenAPI), webhook keluar + retry + log integrasi, launcher E-Learning, monitoring perwalian, edit kontak/foto + pengajuan perubahan data identitas |
+| 4 | Golongan & tarif UKT (riwayat), jenis biaya, generate → pratinjau → draf → terbit tagihan, VA/QRIS (provider `simulator`/`midtrans`) + callback bertanda tangan & idempoten + KRS terbuka otomatis, kuitansi ber-QR, konfirmasi bukti transfer, cicilan/keringanan/dispensasi, pengingat & email/WhatsApp, rekonsiliasi settlement, laporan keuangan & akademik + ekspor, dashboard eksekutif, layanan surat ber-QR, status & cuti akademik, kartu ujian, ekspor PDDikti (format Neo Feeder), backup/restore, header keamanan |
 
-Semua menu lain (KRS, Nilai, Layanan Surat, E-Learning, KKN, Sidang, dll.) mengarah ke halaman Coming Soon
-karena status fiturnya `segera` di tabel `fitur`.
+Dokumen resmi (KRS, KHS, transkrip, kartu ujian, kuitansi, surat) memiliki kode verifikasi yang dapat dicek publik di `/verifikasi/<kode>`.
+
+## Yang membutuhkan keputusan/akses kampus
+
+- **Payment gateway**: set `PAYMENT_PROVIDER=midtrans` + `MIDTRANS_SERVER_KEY` setelah merchant aktif (default `simulator` untuk sandbox).
+- **SMTP & WhatsApp**: isi `SMTP_*` dan `WA_API_URL`/`WA_API_TOKEN`; tanpa itu email/WA dicatat sebagai *dilewati*.
+- **PDDikti**: ekspor CSV format Neo Feeder sudah tersedia; sinkron langsung butuh akses Web Service Feeder kampus.
+- **Data asli**: rekening resmi (`konfirmasi_rekening_tujuan`), pejabat penandatangan, tarif UKT aktual, dan logo resolusi tinggi.
 
 ## Struktur
 
 ```
-database/schema.sql          struktur tabel
-database/data-master.sql     pengaturan, fitur, menu, kategori (wajib)
-database/data-demo.sql       data contoh (opsional)
-scripts/db.mjs               npm run db:setup / db:demo
-src/proxy.ts                 redirect cepat ke /login bila tidak ada cookie session
-src/lib/                     db pool, session, captcha, query data & konfigurasi, format
-src/app/(portal)/            halaman yang membutuhkan login (layout = header, menu, sidebar)
-src/app/login/               halaman login
-src/app/admin-keuangan/      portal Admin Keuangan (simulasi pembayaran manual)
-src/app/portal-staf/         placeholder modul dosen & admin
+database/                    schema, data master/demo, migrasi
+scripts/                     db.mjs, backup.mjs, restore.mjs, gen-demo-akademik.py
+src/lib/                     rbac, session, akademik, krs, keuangan, pelunasan, pembayaran/, oidc, integrasi, notifikasi, …
+src/app/(portal)/            portal mahasiswa
+src/app/staf/                portal staf (dosen, Kaprodi, BAAK, pimpinan, superadmin)
+src/app/admin-keuangan/      portal Admin Keuangan
+src/app/oauth/, .well-known/ SSO Identity Provider
+src/app/api/integrasi/       Integration API untuk E-Learning
+elearning/                   Sistem 2 — E-Learning (aplikasi terpisah)
 ```
-
-> Logo `public/logo-iais.png` diambil dari mockup UI dengan resolusi rendah. Ganti dengan berkas logo resmi
-> beresolusi tinggi (PNG persegi, latar transparan) untuk hasil terbaik.

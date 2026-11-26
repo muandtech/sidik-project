@@ -7,9 +7,15 @@ import { getSessionUser, homeFor } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Login" };
 
-export default async function LoginPage() {
+/** Hanya tujuan internal yang diizinkan setelah login (mencegah open redirect). */
+function tujuanAman(next: unknown) {
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : undefined;
+}
+
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const next = tujuanAman((await searchParams).next);
   const user = await getSessionUser();
-  if (user) redirect(homeFor(user.role));
+  if (user) redirect(next ?? homeFor(user.role));
 
   const pengaturan = await getPengaturan();
   const tahun = new Date().toLocaleDateString("en-US", { timeZone: "Asia/Jakarta", year: "numeric" });
@@ -33,9 +39,9 @@ export default async function LoginPage() {
           </div>
           <hr className="my-6 border-white/60" />
           <LoginForm
+            next={next}
             contohUsername={pengaturan.login_contoh_username}
             labelTombol={pengaturan.login_tombol}
-            bantuanLupaPassword={pengaturan.login_bantuan_lupa_password}
           />
         </section>
       </main>

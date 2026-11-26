@@ -94,6 +94,8 @@ export default async function BiodataPage() {
             {mhs.foto ? (
               <Image
                 src={mhs.foto}
+                // Foto unggahan dilayani lewat route berautentikasi, jadi tidak lewat optimizer gambar.
+                unoptimized={mhs.foto.startsWith("/api/")}
                 alt={`Foto ${mhs.nama}`}
                 width={112}
                 height={112}

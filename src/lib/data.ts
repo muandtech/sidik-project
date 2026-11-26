@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { query, queryOne } from "@/lib/db";
-import type { Role } from "@/lib/session";
+import type { Role, SessionUser } from "@/lib/session";
 
 export type Mahasiswa = {
   id: number;
@@ -74,26 +74,6 @@ export function getDokumen(mahasiswaId: number) {
   );
 }
 
-export type Jadwal = {
-  id: number;
-  nama_mk: string;
-  ruang: string;
-  jam_mulai: string;
-  jam_selesai: string;
-  dosen: string | null;
-};
-
-export function getJadwalHari(mahasiswaId: number, hari: number) {
-  return query<Jadwal>(
-    `SELECT j.id, j.nama_mk, j.ruang, j.jam_mulai, j.jam_selesai, d.nama AS dosen
-       FROM jadwal_kuliah j
-       LEFT JOIN dosen d ON d.id = j.dosen_id
-      WHERE j.mahasiswa_id = ? AND j.hari = ?
-      ORDER BY j.jam_mulai`,
-    [mahasiswaId, hari],
-  );
-}
-
 export type Pengumuman = {
   id: number;
   judul: string;
@@ -102,6 +82,7 @@ export type Pengumuman = {
   kategori_kode: string;
   kategori_nama: string;
   penulis: string;
+  lampiran: string | null;
   tanggal_acara: string | null;
   published_at: string;
 };
@@ -113,32 +94,46 @@ export function getKategoriPengumuman() {
 }
 
 function targetsFor(role: Role) {
-  return role === "mahasiswa" ? ["semua", "mahasiswa"] : ["semua", "dosen"];
+  if (role === "mahasiswa") return ["semua", "mahasiswa"];
+  return role === "dosen" || role === "kaprodi" ? ["semua", "dosen"] : ["semua", "dosen", "staf"];
 }
 
-const PENGUMUMAN_SELECT = `SELECT p.id, p.judul, p.ringkasan, p.isi, k.kode AS kategori_kode, k.nama AS kategori_nama,
-         p.penulis, p.tanggal_acara, p.published_at
+type Audiens = Pick<SessionUser, "role" | "mahasiswaId">;
+
+// Pengumuman tampil sesuai target role, dan untuk mahasiswa juga target prodi & angkatan (FR-LAY-03).
+// Pengumuman terjadwal (published_at di masa depan) belum tampil.
+function pengumumanWhere(user: Audiens) {
+  const params: unknown[] = [targetsFor(user.role)];
+  let sql = `SELECT p.id, p.judul, p.ringkasan, p.isi, k.kode AS kategori_kode, k.nama AS kategori_nama,
+         p.penulis, p.lampiran, p.tanggal_acara, p.published_at
     FROM pengumuman p
     JOIN kategori_pengumuman k ON k.id = p.kategori_id
    WHERE p.target IN (?) AND p.published_at <= NOW()`;
+  if (user.role === "mahasiswa") {
+    sql += ` AND (p.target_prodi_id IS NULL OR p.target_prodi_id = (SELECT prodi_id FROM mahasiswa WHERE id = ?))
+             AND (p.target_angkatan IS NULL OR p.target_angkatan = (SELECT angkatan FROM mahasiswa WHERE id = ?))`;
+    params.push(user.mahasiswaId, user.mahasiswaId);
+  }
+  return { sql, params };
+}
 
-export function getPengumumanList(role: Role, options: { kategori?: string; limit?: number } = {}) {
-  const params: unknown[] = [targetsFor(role)];
-  let sql = PENGUMUMAN_SELECT;
+export function getPengumumanList(user: Audiens, options: { kategori?: string; limit?: number } = {}) {
+  let { sql, params } = pengumumanWhere(user);
   if (options.kategori) {
     sql += " AND k.kode = ?";
-    params.push(options.kategori);
+    params = [...params, options.kategori];
   }
   sql += " ORDER BY p.published_at DESC";
   if (options.limit) {
     sql += " LIMIT ?";
-    params.push(options.limit);
+    params = [...params, options.limit];
   }
   return query<Pengumuman>(sql, params);
 }
 
-export function getPengumuman(id: number, role: Role) {
-  return queryOne<Pengumuman>(`${PENGUMUMAN_SELECT} AND p.id = ?`, [targetsFor(role), id]);
+export function getPengumuman(id: number, user: Audiens) {
+  const { sql, params } = pengumumanWhere(user);
+  return queryOne<Pengumuman>(`${sql} AND p.id = ?`, [...params, id]);
 }
 
 export type Notifikasi = {
@@ -199,13 +194,13 @@ const TAGIHAN_COLUMNS = `id, no_tagihan, semester_ke, periode, tahun_akademik, j
 
 export function getTagihanList(mahasiswaId: number) {
   return query<Tagihan>(
-    `SELECT ${TAGIHAN_COLUMNS} FROM tagihan WHERE mahasiswa_id = ? ORDER BY semester_ke DESC`,
+    `SELECT ${TAGIHAN_COLUMNS} FROM tagihan WHERE mahasiswa_id = ? AND status_terbit = 'terbit' ORDER BY semester_ke DESC`,
     [mahasiswaId],
   );
 }
 
 export function getTagihan(id: number, mahasiswaId: number) {
-  return queryOne<Tagihan>(`SELECT ${TAGIHAN_COLUMNS} FROM tagihan WHERE id = ? AND mahasiswa_id = ?`, [
+  return queryOne<Tagihan>(`SELECT ${TAGIHAN_COLUMNS} FROM tagihan WHERE id = ? AND mahasiswa_id = ? AND status_terbit = 'terbit'`, [
     id,
     mahasiswaId,
   ]);
@@ -237,7 +232,7 @@ export function getTerminMahasiswa(mahasiswaId: number) {
   return query<Termin>(
     `${TERMIN_SELECT}
        JOIN tagihan t ON t.id = tt.tagihan_id
-      WHERE t.mahasiswa_id = ?
+      WHERE t.mahasiswa_id = ? AND t.status_terbit = 'terbit'
       ORDER BY tt.tagihan_id, tt.termin_ke`,
     [mahasiswaId],
   );

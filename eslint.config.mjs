@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Sistem E-Learning adalah aplikasi terpisah dengan konfigurasi lint sendiri.
+    "elearning/**",
   ]),
 ]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { CircleAlert, Eye, EyeOff, Lock, RefreshCw, User } from "lucide-react";
 import { login, type LoginState } from "@/app/actions/auth";
@@ -16,16 +17,16 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export function LoginForm({
   contohUsername,
   labelTombol,
-  bantuanLupaPassword,
+  next,
 }: {
   contohUsername?: string;
   labelTombol?: string;
-  bantuanLupaPassword?: string;
+  /** Tujuan setelah login (mis. kembali ke /oauth/authorize untuk SSO E-Learning). */
+  next?: string;
 }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   const [showPassword, setShowPassword] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [showHelp, setShowHelp] = useState(false);
 
   const captchaSrc = `/api/captcha?v=${state.attempt ?? 0}-${refresh}`;
   const inputBase =
@@ -33,6 +34,7 @@ export function LoginForm({
 
   return (
     <form action={action} noValidate className="space-y-5">
+      {next && <input type="hidden" name="next" value={next} />}
       {state.message && (
         <div role="alert" className="flex items-start gap-2 rounded-lg bg-white px-3 py-2.5 text-sm text-red-700">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -94,20 +96,10 @@ export function LoginForm({
           <input type="checkbox" name="remember" className="size-4 rounded border-white accent-brand" />
           Ingat Saya
         </label>
-        {bantuanLupaPassword && (
-          <button
-            type="button"
-            onClick={() => setShowHelp((v) => !v)}
-            aria-expanded={showHelp}
-            className="font-semibold text-white hover:underline"
-          >
-            Lupa Password?
-          </button>
-        )}
+        <Link href="/lupa-password" className="font-semibold text-white hover:underline">
+          Lupa Password?
+        </Link>
       </div>
-      {showHelp && bantuanLupaPassword && (
-        <p className="rounded-lg bg-white/95 px-3 py-2.5 text-xs leading-relaxed text-ink">{bantuanLupaPassword}</p>
-      )}
 
       <div>
         <label htmlFor="captcha" className="mb-1.5 block text-sm font-semibold text-ink">

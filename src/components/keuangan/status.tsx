@@ -35,3 +35,14 @@ export function StatusBadge({ status, label }: { status: KodeStatus; label?: str
   const gaya = GAYA_STATUS[status];
   return <span className={gaya.className}>{label ?? gaya.label}</span>;
 }
+
+const GAYA_KONFIRMASI = {
+  menunggu: { label: "Menunggu Verifikasi", className: `${badge} bg-amber-50 text-amber-700` },
+  diterima: { label: "Diterima", className: `${badge} bg-green-50 text-success` },
+  ditolak: { label: "Ditolak", className: `${badge} bg-red-50 text-danger` },
+} as const;
+
+export function KonfirmasiBadge({ status }: { status: keyof typeof GAYA_KONFIRMASI }) {
+  const gaya = GAYA_KONFIRMASI[status];
+  return <span className={gaya.className}>{gaya.label}</span>;
+}

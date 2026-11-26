@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Kuitansi } from "@/components/kuitansi";
 import { getMahasiswa, getTerminMilik } from "@/lib/data";
-import { formatBulan, formatTanggal } from "@/lib/format";
+import { formatBulan, formatRupiah, formatTanggal } from "@/lib/format";
 import { getPengaturan } from "@/lib/konfigurasi";
+import { terbitkanKode } from "@/lib/verifikasi";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Kuitansi Cicilan" };
@@ -19,8 +20,15 @@ export default async function KuitansiTerminPage({ params }: PageProps<"/keuanga
   const { termin, tagihan } = data;
   const noKuitansi = data.termin.no_kuitansi;
 
+  const verifikasi = await terbitkanKode("Kuitansi Pembayaran", `${mhs.nama} (${mhs.nim})`, {
+    nomor: noKuitansi,
+    jumlah: formatRupiah(termin.jumlah),
+    tanggal: formatTanggal(termin.tanggal_bayar),
+  });
+
   return (
     <Kuitansi
+      verifikasi={verifikasi}
       pengaturan={pengaturan}
       jumlah={termin.jumlah}
       statusLabel={`Cicilan termin ${termin.termin_ke} dari ${tagihan.jumlah_termin} lunas`}

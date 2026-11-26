@@ -19,5 +19,9 @@ export const config = {
     "/coming-soon/:path*",
     "/portal-staf/:path*",
     "/admin-keuangan/:path*",
+    "/staf/:path*",
+    "/akademik/:path*",
+    "/akun/:path*",
+    "/notifikasi/:path*",
   ],
 };
